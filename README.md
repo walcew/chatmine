@@ -66,6 +66,7 @@ chatmine whatsapp extract --profile business --days 7   # WhatsApp Business
 chatmine teams extract --since 2026-10-01 --until 2026-10-02   # janela fixa (fuso local; --until só data vai até 23:59:59)
 chatmine search "cotação" --days 3                # busca em todos os providers; JSON no stdout
 chatmine search "cotação" --days 3 --provider teams --from ana --context 1
+chatmine search "" --from ana --days 2            # query vazia + --from: últimas mensagens de alguém
 ```
 
 `--account` aceita tenant-id (ou prefixo), UPN ou domínio. Sem ele, usa a conta com a
@@ -84,7 +85,7 @@ com app-bound encryption (v20) exigem privilégios SYSTEM — o CLI detecta e ex
 
 ### Pré-requisitos (WhatsApp)
 
-WhatsApp Desktop nativo do macOS (`/Applications/WhatsApp.app`) instalado e sincronizado.
+**macOS** — WhatsApp Desktop nativo (`/Applications/WhatsApp.app`) instalado e sincronizado.
 O provider lê, em modo read-only, o `ChatStorage.sqlite` do group container
 (`~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared`) e resolve nomes pela
 agenda sincronizada (`ContactsV2.sqlite`). Não há API, token nem expiração de sessão.
@@ -92,12 +93,21 @@ Mensagens próprias saem com `from.mri = "self"`. Edição, reações e reply n�
 extraídos (ficam em protobuf). Anexos apontam para o arquivo local, quando baixado.
 
 No **Windows** o WhatsApp Desktop é um wrapper WebView2 do WhatsApp Web, e o histórico
-fica no IndexedDB do Chromium. O provider lê **só a metadata** dessa base (chats,
-remetente, timestamps, tipo, reações, citações), via `ccl_chromium_reader`, sem rede. O
-**texto das mensagens sai vazio no Windows** (`contentText == ""`): o corpo fica num blob
-cifrado que não é lido nesta versão. Mensagens próprias saem com `from.mri = "self"`; os
-anexos trazem nome e tipo, mas sem caminho local. A leitura varre a base inteira e pode
-levar minutos. O WhatsApp pode ficar aberto.
+fica no IndexedDB do Chromium. O provider lê essa base via `ccl_chromium_reader`, sem
+rede: chats, remetente, timestamps, tipo, reações, citações e — enquanto o WhatsApp
+Desktop está **aberto** — o texto das mensagens (e a legenda de mídia). O texto fica
+cifrado em `msgRowOpaqueData` (AES-128-CBC) e a chave sai de um HKDF com a chave-mestra
+do `wawc_db_enc`, o `WebEncKeySalt` do localStorage e o `companion_enc_static`, que o
+servidor manda no login e o app só guarda em memória — o provider lê esse valor da
+memória do renderer WebView2 (read-only) e só aceita o candidato que decifra mensagens
+do próprio perfil. Com o app fechado, a saída volta a ter só a metadata
+(`contentText == ""`). Mensagens próprias saem com `from.mri = "self"`; os anexos
+trazem nome e tipo, mas sem caminho local.
+
+A primeira leitura do WhatsApp no Windows desserializa a base inteira (1–2 min); as
+mensagens já lidas ficam em cache em `%LOCALAPPDATA%\chatmine\whatsapp` (o registro cru,
+cifrado, não o texto), com chave por linha + `seq`, então as leituras seguintes levam
+~30 s e só reprocessam o que mudou. O WhatsApp pode ficar aberto durante a extração.
 
 ## Skill para agentes de IA
 
@@ -123,6 +133,10 @@ chatmine teams accounts        # deve listar ao menos uma conta
 chatmine teams extract --days 1 --out /tmp/chatmine-smoke
 cat /tmp/chatmine-smoke/summary.md
 ```
+
+No Windows, com o WhatsApp Desktop aberto, `chatmine whatsapp extract --days 1 --out
+%TEMP%\chatmine-smoke` deve trazer `contentText` preenchido (sem o app aberto, só
+metadata).
 
 Os testes automatizados (`pytest`) cobrem só as partes determinísticas: normalização,
 montagem de query e o registry.
