@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 
 DEFAULT_DAYS = 7.0
 _DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _local_zone() -> tzinfo | None:
+    """Fuso local da máquina (None deixa o SO presumir). Indireção para os testes fixarem
+    um ZoneInfo sem depender de TZ+time.tzset, ausente no Windows."""
+    return None
 
 
 def _parse(value: str, flag: str, *, end_of_day: bool = False) -> datetime:
@@ -16,8 +22,11 @@ def _parse(value: str, flag: str, *, end_of_day: bool = False) -> datetime:
         raise ValueError(f"{flag}: data inválida {value!r}; use ISO 8601") from None
     if end_of_day and _DATE_ONLY.fullmatch(value):
         dt += timedelta(days=1, microseconds=-1)
-    # Sem fuso, `astimezone()` assume o fuso local da máquina.
-    return dt.astimezone()
+    zone = _local_zone()
+    if dt.tzinfo is None and zone is not None:
+        dt = dt.replace(tzinfo=zone)
+    # Valor sem fuso (e sem zone fixo): astimezone() assume o fuso local do SO.
+    return dt.astimezone(zone)
 
 
 def resolve_window(

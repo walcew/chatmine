@@ -1,6 +1,6 @@
 import json
-import time
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -72,11 +72,7 @@ def _base_msgs():
 
 @pytest.fixture(autouse=True)
 def utc(monkeypatch):
-    monkeypatch.setenv("TZ", "UTC")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
+    monkeypatch.setattr("chatmine.window._local_zone", lambda: ZoneInfo("UTC"))
 
 
 @pytest.fixture

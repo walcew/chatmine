@@ -97,7 +97,7 @@ def ms_to_apple(ms: int) -> float:
 def conversation_type(jid: str) -> str:
     if jid.endswith("@g.us"):
         return "group"
-    if jid.endswith(("@s.whatsapp.net", "@lid")):
+    if jid.endswith(("@s.whatsapp.net", "@c.us", "@lid")):
         return "oneOnOne"
     return "other"
 
@@ -140,6 +140,25 @@ def normalize_conversation(row: dict[str, Any]) -> Conversation:
     }
 
 
+def resolve_sender(
+    *,
+    from_me: bool,
+    mri: str | None,
+    fallback: str,
+    names: dict[str, str],
+    conversation: Conversation,
+) -> tuple[str | None, str]:
+    """Remetente canônico, compartilhado entre os ramos macOS e Windows: mensagem própria vira
+    SELF_ID/"Eu"; senão o nome vem do mapa de contatos, depois do fallback do provider, e em 1:1
+    sem nome cai no tópico da conversa. Só a extração do `mri` difere por fonte."""
+    if from_me:
+        return SELF_ID, "Eu"
+    display = names.get(mri or "") or fallback or ""
+    if not display and conversation["type"] == "oneOnOne":
+        display = conversation["topic"]
+    return mri, display
+
+
 def normalize_message(
     row: dict[str, Any],
     conversation: Conversation,
@@ -148,14 +167,14 @@ def normalize_message(
     *,
     include_raw: bool = False,
 ) -> Message:
-    if row.get("ZISFROMME"):
-        mri, display = SELF_ID, "Eu"
-    else:
+    mri, display = resolve_sender(
+        from_me=bool(row.get("ZISFROMME")),
         # Em grupo o remetente é o membro; em 1:1 é o próprio chat.
-        mri = row.get("ZMEMBERJID") or row.get("ZFROMJID")
-        display = names.get(mri or "") or row.get("ZFIRSTNAME") or ""
-        if not display and conversation["type"] == "oneOnOne":
-            display = conversation["topic"]
+        mri=row.get("ZMEMBERJID") or row.get("ZFROMJID"),
+        fallback=row.get("ZFIRSTNAME") or "",
+        names=names,
+        conversation=conversation,
+    )
     mtype = row.get("ZMESSAGETYPE")
     attachments = []
     if row.get("media_path") or row.get("media_title"):

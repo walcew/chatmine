@@ -13,6 +13,8 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "pyjwt>=2.8",
     "rich>=13.7",
+    "tzdata; sys_platform == 'win32'",
+    "ccl_chromium_reader @ git+https://github.com/cclgroupltd/ccl_chromium_reader.git ; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

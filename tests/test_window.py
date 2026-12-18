@@ -1,5 +1,5 @@
-import time
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -10,11 +10,8 @@ NOW = datetime(2026, 10, 10, 12, 0, tzinfo=UTC)
 
 @pytest.fixture
 def sao_paulo(monkeypatch):
-    monkeypatch.setenv("TZ", "America/Sao_Paulo")  # UTC-3, sem horário de verão em 2026
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
+    # UTC-3, sem horário de verão em 2026
+    monkeypatch.setattr("chatmine.window._local_zone", lambda: ZoneInfo("America/Sao_Paulo"))
 
 
 def test_default_is_last_seven_days():

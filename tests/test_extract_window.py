@@ -1,6 +1,6 @@
 import json
-import time
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -35,11 +35,7 @@ class _Fake:
 
 @pytest.fixture
 def utc(monkeypatch):
-    monkeypatch.setenv("TZ", "UTC")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
+    monkeypatch.setattr("chatmine.window._local_zone", lambda: ZoneInfo("UTC"))
 
 
 @pytest.fixture
@@ -81,12 +77,7 @@ def test_no_flags_keeps_seven_days(fake, tmp_path):
     assert abs((before - timedelta(days=7)) - got) < timedelta(seconds=5)
 
 
-def test_window_drops_messages_before_since_and_empty_conversations(fake, tmp_path, monkeypatch):
-    monkeypatch.setenv("TZ", "UTC")
-    import json
-    import time
-
-    time.tzset()
+def test_window_drops_messages_before_since_and_empty_conversations(fake, utc, tmp_path):
     # o provider pode devolver mensagens com composetime anterior ao início (Mail: date_sent)
     main(["fake-window", "extract", "--since", "2026-10-02", "--until", "2026-10-02",
           "--out", str(tmp_path)])

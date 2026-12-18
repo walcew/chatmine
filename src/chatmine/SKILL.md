@@ -24,7 +24,7 @@ chatmine teams extract --help
 | Provider | Source | Needs |
 | --- | --- | --- |
 | `teams` | Teams chat API, with the session of the New Teams desktop app | Teams open in the last ~24h. `--profile tfw` (work, default) or `tfl` (personal). `--account` picks a tenant by id, UPN or domain. |
-| `whatsapp` | Local SQLite database of the native macOS WhatsApp app, read-only, no network | WhatsApp Desktop installed and synced. `--profile personal` (default) or `business`. |
+| `whatsapp` | Local database of the WhatsApp Desktop app, read-only, no network: the macOS app's SQLite, or the WhatsApp Web IndexedDB on Windows | WhatsApp Desktop installed and synced. `--profile personal` (default) or `business`. On Windows only metadata is read and `contentText` is always empty (see below). |
 | `mail` | Apple Mail index and `.emlx` files in `~/Library/Mail`, read-only, no network | Apple Mail set up on this Mac, and **Full Disk Access** for the terminal or agent app (System Settings > Privacy & Security). `--account` picks one account by id, address or domain; without it every account is read. |
 
 List the accounts a provider can read before extracting:
@@ -63,7 +63,13 @@ jq -c 'select(.conversationTopic == "Projeto X") | {composetime, who: .from.disp
 
 Mail: each email is a message, a thread is a conversation (the subject without `Re:`/`Fwd:`), and `to` and `cc` list the recipients. Quoted replies are cut from `contentText`. Trash and Junk are skipped. Newsletters and bulk mail (one-click unsubscribe, a single external sender) are left out by default; add `--include-bulk` to `extract` or `search` to keep them.
 
-In WhatsApp the user's own messages have `from.mri == "self"`; WhatsApp does not extract edits, reactions or replies, and `contentHtml` is empty.
+In WhatsApp the user's own messages have `from.mri == "self"` and `contentHtml` is empty.
+On **macOS** the message text is read, but edits, reactions and replies are not. On
+**Windows** the opposite trade: WhatsApp runs as a WhatsApp Web wrapper and only metadata
+is read from its IndexedDB — reactions and the quoted-message link (`parentMessageId`) are
+filled, but **`contentText` is always empty** (the body is in an encrypted blob), `isEdited`
+is always `false`, and attachments carry name and type but no local `path`. The read scans
+the whole database and can take minutes.
 
 ## Attachments
 

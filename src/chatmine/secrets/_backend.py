@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 from .vault import ChromiumVault
 
@@ -24,4 +25,9 @@ def get_master_key(vault: ChromiumVault) -> bytes:
     return _impl.get_master_key(vault.local_state())
 
 
-__all__ = ["BackendError", "decrypt_cookie", "get_master_key"]
+def read_locked_file(path: Path) -> bytes:
+    """Cópia legível de um arquivo travado por outro processo do mesmo usuário (só Windows)."""
+    return _impl.read_locked_file(path)
+
+
+__all__ = ["BackendError", "decrypt_cookie", "get_master_key", "read_locked_file"]
