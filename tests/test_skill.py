@@ -48,7 +48,8 @@ def test_every_cited_command_exists():
 
 def test_install_writes_canonical_copy_only(home):
     skill.install(home)
-    assert (home / ".agents/skills/chatmine/SKILL.md").read_text() == skill.skill_text()
+    canonical = home / ".agents/skills/chatmine/SKILL.md"
+    assert canonical.read_text(encoding="utf-8") == skill.skill_text()
     assert not (home / ".claude").exists(), "não cria pasta de agente ausente"
 
 
@@ -58,8 +59,11 @@ def test_install_links_detected_agents(home):
     agents = [a for a, _ in skill.install(home)]
     canonical = home / ".agents/skills/chatmine"
     for dest in (".claude/skills/chatmine", ".kiro/skills/chatmine"):
-        assert (home / dest).is_symlink()
-        assert (home / dest).readlink() == canonical
+        d = home / dest
+        if d.is_symlink():  # macOS/Linux: link para a cópia canônica
+            assert d.resolve() == canonical.resolve()
+        else:  # Windows sem privilégio de symlink: skill.install cai para cópia
+            assert (d / "SKILL.md").read_text(encoding="utf-8") == skill.skill_text()
     assert "Claude Code" in agents and "Kiro" in agents
     assert not (home / ".codeium").exists()
 
@@ -70,7 +74,7 @@ def test_install_updates_manual_copy_and_is_idempotent(home):
     (old / "SKILL.md").write_text("versão velha")
     skill.install(home)
     skill.install(home)
-    assert (old / "SKILL.md").read_text() == skill.skill_text()
+    assert (old / "SKILL.md").read_text(encoding="utf-8") == skill.skill_text()
 
 
 def test_skill_documents_mail_and_search():

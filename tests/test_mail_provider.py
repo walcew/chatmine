@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -371,6 +372,10 @@ def test_unknown_account_is_clear_error(library):
         MailProvider().authenticate("ninguem@example")
 
 
+@pytest.mark.skipif(
+    sys.platform != "darwin",
+    reason="chmod(0) não nega leitura no Windows; Mail é macOS-only",
+)
 def test_without_full_disk_access_error_has_hint(library, capsys):
     library.chmod(0)
     try:

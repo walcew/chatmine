@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 
-from . import core
+from . import core, window
 from .core import Attachment, Conversation, Message, Sender, Session, is_self
 from .pipeline import one_on_one_title
 from .window import resolve_window
@@ -33,7 +33,7 @@ def _time(composetime: str | None) -> datetime | None:
 
 
 def _iso(dt: datetime | None) -> str | None:
-    return dt.astimezone().isoformat(timespec="seconds") if dt else None
+    return dt.astimezone(window._local_zone()).isoformat(timespec="seconds") if dt else None
 
 
 def _who(s: Sender) -> str:

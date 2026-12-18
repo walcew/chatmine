@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
 import sqlite3
+import sys
+import tempfile
 from dataclasses import dataclass
 
 from .vault import ChromiumVault
@@ -46,31 +49,49 @@ def _maybe_strip_host_prefix(plaintext: bytes) -> bytes:
 
 def read_cookies(vault: ChromiumVault, profile: str | None = None) -> list[CookieRow]:
     # Import tardio: _backend decide o impl por plataforma só quando chamado.
-    from ._backend import BackendError, decrypt_cookie, get_master_key
+    from ._backend import BackendError, decrypt_cookie, get_master_key, read_locked_file
 
     key = get_master_key(vault)
     sql, params = build_query(vault)
     rows: list[CookieRow] = []
     for db_path in vault.cookie_dbs(profile):
         uri = f"file:{db_path}?mode=ro&immutable=1"
-        with sqlite3.connect(uri, uri=True) as conn:
-            for host, name, path, ev, lau in conn.execute(sql, params):
-                try:
-                    pt = decrypt_cookie(ev, key)
-                except BackendError:
-                    continue
-                pt = _maybe_strip_host_prefix(pt)
-                try:
-                    value = pt.decode("utf-8")
-                except UnicodeDecodeError:
-                    continue
-                rows.append(
-                    CookieRow(
-                        host=host,
-                        name=name,
-                        value=value,
-                        path=path or "",
-                        last_access_utc=lau or 0,
+        tmp_path: str | None = None
+        try:
+            try:
+                conn = sqlite3.connect(uri, uri=True)
+            except (sqlite3.OperationalError, PermissionError):
+                # Windows: o app (ex. New Teams) mantém o arquivo de cookies travado
+                # enquanto roda; lê a cópia legível do processo dono e abre o SQLite dela.
+                if sys.platform != "win32":
+                    raise
+                fd, tmp_path = tempfile.mkstemp(suffix=".sqlite")
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(read_locked_file(db_path))
+                conn = sqlite3.connect(f"file:{tmp_path}?mode=ro&immutable=1", uri=True)
+            try:
+                for host, name, path, ev, lau in conn.execute(sql, params):
+                    try:
+                        pt = decrypt_cookie(ev, key)
+                    except BackendError:
+                        continue
+                    pt = _maybe_strip_host_prefix(pt)
+                    try:
+                        value = pt.decode("utf-8")
+                    except UnicodeDecodeError:
+                        continue
+                    rows.append(
+                        CookieRow(
+                            host=host,
+                            name=name,
+                            value=value,
+                            path=path or "",
+                            last_access_utc=lau or 0,
+                        )
                     )
-                )
+            finally:
+                conn.close()
+        finally:
+            if tmp_path is not None:
+                os.unlink(tmp_path)
     return rows
